@@ -1,0 +1,36 @@
+name: Build MCP
+
+on:
+  push:
+    paths:
+      - "mcp-server/**"
+      - "docker-compose.yml"
+      - "keycloak/**"
+      - ".github/workflows/maven.yml"
+  pull_request:
+    paths:
+      - "mcp-server/**"
+      - "docker-compose.yml"
+      - "keycloak/**"
+      - ".github/workflows/maven.yml"
+
+jobs:
+  build:
+    name: Maven Verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Build and test
+        run: ./mvnw -B clean verify

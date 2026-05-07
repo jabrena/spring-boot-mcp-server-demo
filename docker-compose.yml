@@ -1,0 +1,47 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    container_name: keycloak-mcp-demo
+    command: start-dev --import-realm
+    ports:
+      - "8090:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      # Advertise localhost:8090 so all OIDC metadata URLs (authorization_endpoint,
+      # token_endpoint, registration_endpoint, etc.) are reachable from the host
+      # browser and from Cursor's MCP OAuth flow.
+      KC_HOSTNAME: http://localhost:8090
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    # Keycloak takes several seconds after the container starts (DB, import, Quarkus). Spring resolves the
+    # issuer at startup, so wait until OIDC metadata for the imported realm responds before starting MCP.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c '{ printf \"GET /realms/demo/.well-known/openid-configuration HTTP/1.0\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&0; grep -m1 \"HTTP/1.[01] 200\"; } 0<>/dev/tcp/127.0.0.1/8080' || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+      start_period: 60s
+
+  mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    image: local/mcp-server-http:latest
+    container_name: mcp-server-http
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_PORT: 8080
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      SPRING_PROFILES_ACTIVE: docker
+      KEYCLOAK_CLIENT_SECRET: spring-mcp-client-secret
